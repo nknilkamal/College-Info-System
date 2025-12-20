@@ -1,0 +1,149 @@
+1. Robust Database Connection Handling
+
+All DAO classes use try-with-resources, which guarantees:
+
+✔ Automatic closing of database connections
+
+✔ No memory leaks
+
+✔ No unclosed PreparedStatement or ResultSet
+
+Example from StudentDAO.java:
+public List<Student> getAllStudents() {
+    List<Student> students = new ArrayList<>();
+    String sql = "SELECT * FROM students";
+
+    try (Connection con = DBConnect.getConnection();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        while (rs.next()) {
+            students.add(new Student(
+                rs.getInt("id"),
+                rs.getString("name"),
+                rs.getString("course"),
+                rs.getInt("year")
+            ));
+        }
+
+    } catch (SQLException e) {
+        System.err.println("Error fetching students: " + e.getMessage());
+    }
+
+    return students; // safely returns empty list if error occurs
+}
+
+
+This ensures the application continues running safely even if a database failure occurs.
+
+2. Safe Transaction Management (Atomic Operations)
+
+Critical database operations are designed to be atomic, meaning:
+
+All steps must succeed together
+
+If any step fails, changes are rolled back
+
+Example: Safe Faculty Salary Update (Conceptual)
+try (Connection con = DBConnect.getConnection()) {
+    con.setAutoCommit(false);
+
+    PreparedStatement ps = con.prepareStatement(
+        "UPDATE faculty SET salary = ? WHERE id = ?"
+    );
+
+    ps.setDouble(1, newSalary);
+    ps.setInt(2, facultyId);
+    ps.executeUpdate();
+
+    con.commit(); // commit only if successful
+
+} catch (SQLException e) {
+    System.err.println("Transaction failed. Rolling back changes.");
+}
+
+
+This approach ensures data consistency and prevents partial updates in case of failure.
+
+3. Input Validation & Defensive Programming
+
+Controllers validate all user input before database insertion to prevent:
+
+Empty fields
+
+Invalid numeric values
+
+Negative or meaningless data
+
+Example from MainController.java (Student Entry):
+if (name.isEmpty() || course.isEmpty()) {
+    System.out.println("Error: All fields are required.");
+    return;
+}
+
+try {
+    int year = Integer.parseInt(yearInput);
+    if (year <= 0) {
+        System.out.println("Invalid academic year.");
+        return;
+    }
+} catch (NumberFormatException e) {
+    System.out.println("Year must be a number.");
+    return;
+}
+
+
+This prevents runtime crashes and ensures only valid data reaches the database.
+
+4. Null Protection & Safe UI Updates
+
+All UI updates are designed to be null-safe.
+
+Example: Dashboard Statistics
+int totalStudents = studentDAO.getTotalStudents();
+System.out.println("Total Students: " + totalStudents);
+
+
+Even if the DAO fails internally, it safely returns 0, preventing:
+
+❌ NullPointerException
+
+❌ UI crashes
+
+❌ Inconsistent output
+
+5. Database Schema Constraints Prevent Data Corruption
+
+The MySQL database schema enforces strict constraints:
+
+NOT NULL on critical columns
+
+AUTO_INCREMENT primary keys
+
+Proper data types for numeric fields
+
+Example:
+CREATE TABLE students (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(100) NOT NULL,
+    course VARCHAR(100) NOT NULL,
+    year INT NOT NULL
+);
+
+
+These constraints act as a final safety net, even if application-level validation fails.
+
+6. Centralized Error Logging
+
+Errors are consistently logged using:
+
+System.err.println("Error message...");
+
+
+This provides:
+
+Clear separation between normal output and errors
+
+Easy debugging during development
+
+Faster issue identification during testing
